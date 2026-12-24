@@ -255,4 +255,76 @@ if ($.support.pjax) {
 
     frame.$("a[href='/dinosaurs.html']").click()
   })
+
+  asyncTest("data-pjax accepts a selector with a child combinator", function() {
+    var frame = this.frame
+
+    frame.$("a").attr('data-pjax', "body > #main")
+
+    frame.$("body").pjax("a")
+
+    frame.$("#main").on("pjax:end", function() {
+      equal(frame.location.pathname, "/dinosaurs.html")
+      start()
+    })
+
+    frame.$("a[href='/dinosaurs.html']").click()
+  })
+
+  function markupContainer(frame) {
+    var calls = 0
+    frame.window.markupContainerLoaded = function() { calls += 1 }
+    return {
+      value: '<img src="/missing.png" onerror="window.markupContainerLoaded()">',
+      calls: function() { return calls }
+    }
+  }
+
+  function assertNotEvaluated(markup) {
+    setTimeout(function() {
+      equal(markup.calls(), 0, "data-pjax markup is not evaluated")
+      start()
+    }, 500)
+  }
+
+  function appendLink(frame, markup) {
+    var link = frame.$("<a>", { "class": "markup-container", href: "/hello.html", text: "hello" })
+    return link.attr("data-pjax", markup.value).appendTo(frame.$("body"))
+  }
+
+  asyncTest("does not evaluate markup in data-pjax", function() {
+    var frame = this.frame
+    var markup = markupContainer(frame)
+    var link = appendLink(frame, markup)
+
+    frame.$("body").pjax("a.markup-container")
+
+    raises(function() { link.trigger("click") }, /invalid pjax container selector/)
+    assertNotEvaluated(markup)
+  })
+
+  asyncTest("$.pjax.click does not evaluate markup in data-pjax", function() {
+    var frame = this.frame
+    var markup = markupContainer(frame)
+    var link = appendLink(frame, markup)
+
+    frame.$(frame.document).on("click", "a.markup-container", frame.$.pjax.click)
+
+    raises(function() { link.trigger("click") }, /invalid pjax container selector/)
+    assertNotEvaluated(markup)
+  })
+
+  asyncTest("$.pjax.submit does not evaluate markup in data-pjax", function() {
+    var frame = this.frame
+    var markup = markupContainer(frame)
+    var form = frame.$("<form>", { "class": "markup-container", action: "/env.html", method: "GET" })
+      .attr("data-pjax", markup.value)
+      .appendTo(frame.$("body"))
+    form[0].submit = function() {}
+
+    frame.$(frame.document).on("submit", "form.markup-container", frame.$.pjax.submit)
+
+    raises(function() { form.trigger("submit") }, /invalid pjax container selector/)
+    assertNotEvaluated(markup)
+  })
 }
