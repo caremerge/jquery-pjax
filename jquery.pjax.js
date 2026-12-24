@@ -640,7 +640,15 @@ function optionsFor(container, options) {
 //
 // Returns a jQuery object whose context is `document` and has a selector.
 function findContainerFor(container) {
-  container = $(container)
+  if (typeof container === 'string') {
+    // Container strings may come from markup (data-pjax) and must never be
+    // handed to $() where jQuery would parse them as HTML.
+    if (container.indexOf('<') !== -1)
+      throw "invalid pjax container selector"
+    container = $(document).find(container)
+  } else {
+    container = $(container)
+  }
 
   if ( !container.length ) {
     throw "no pjax container for " + container.selector
