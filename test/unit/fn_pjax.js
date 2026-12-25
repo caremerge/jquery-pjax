@@ -255,4 +255,49 @@ if ($.support.pjax) {
 
     frame.$("a[href='/dinosaurs.html']").click()
   })
+
+  asyncTest("does not insert JSON responses", function() {
+    var frame = this.frame
+    frame.$.pjax.defaults.timeout = 0
+    expectNoRuns()
+
+    var link = frame.$("<a>").attr("href", echoURL({
+      type: "application/json",
+      body: '{"value":"<img src=x onerror=' + runCountScript + '>"}'
+    })).appendTo("#main")
+    frame.$("#main").pjax("a")
+    link.click()
+  })
+
+  asyncTest("does not insert plain text responses", function() {
+    var frame = this.frame
+    frame.$.pjax.defaults.timeout = 0
+    expectNoRuns()
+    frame.externalScriptLoaded = function() { window.runCount++ }
+
+    var link = frame.$("<a>").attr("href", echoURL({
+      type: "text/plain",
+      body: "<script>" + runCountScript + "</script><script src='/test/evaled.js'></script>"
+    })).appendTo("#main")
+    frame.$("#main").pjax("a")
+    link.click()
+  })
+
+  asyncTest("ignores links to another port", 2, function() {
+    var frame = this.frame
+    var port = (parseInt(location.port, 10) || 80) + 1
+    var link = frame.$("<a>").attr("href", "http://" + location.hostname + ":" + port + "/home.html").appendTo("#main")
+
+    frame.$("#main").pjax("a").on("pjax:click", function() {
+      ok(false, "unexpected pjax:click")
+    })
+    frame.$(frame.document).on("click", "a", function(event) {
+      equal(event.isDefaultPrevented(), false)
+      ok(true)
+      event.preventDefault()
+      start()
+    })
+
+    link.click()
+  })
 }
