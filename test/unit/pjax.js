@@ -1099,4 +1099,88 @@ if ($.support.pjax) {
       equal(frame.location.search, "")
     })
   })
+
+  asyncTest("does not insert a full document that is not served as HTML", function() {
+    expectNoRuns()
+    this.frame.$.pjax({
+      url: echoURL({
+        type: "text/plain",
+        body: "<html><head></head><body><script>" + runCountScript + "</script></body></html>"
+      }),
+      fragment: "body",
+      container: "#main",
+      timeout: 0
+    })
+  })
+
+  asyncTest("does not insert a response from another origin", function() {
+    expectNoRuns()
+    var frame = this.frame
+    try {
+      frame.$.pjax({
+        url: otherOriginURL(echoURL({ type: "text/html", body: "<img src=x onerror=" + runCountScript + ">" })),
+        container: "#main",
+        timeout: 0
+      })
+    } catch (e) {
+      // pushState rejects the other origin URL after the request is sent
+    }
+  })
+
+  asyncTest("does not insert a response redirected to another origin", function() {
+    expectNoRuns()
+    this.frame.$.pjax({
+      url: echoURL({
+        redirect: otherOriginURL(echoURL({ type: "text/html", body: "<img src=x onerror=" + runCountScript + ">" }))
+      }),
+      container: "#main",
+      timeout: 0
+    })
+  })
+
+  asyncTest("ignores a javascript: X-PJAX-URL for an empty response", function() {
+    expectNoRuns()
+    this.frame.$.pjax({
+      url: echoURL({ type: "text/html", body: "", pjax_url: "javascript:" + runCountScript }),
+      container: "#main",
+      timeout: 0
+    })
+  })
+
+  asyncTest("ignores a javascript: X-PJAX-URL on version mismatch", function() {
+    expectNoRuns()
+    this.frame.$.pjax.defaults.version = "v2"
+    this.frame.$.pjax({
+      url: echoURL({ type: "text/html", body: "<p>hi</p>", pjax_url: "javascript:" + runCountScript }),
+      container: "#main",
+      timeout: 0
+    })
+  })
+
+  asyncTest("ignores a javascript: X-PJAX-URL for an error response", function() {
+    expectNoRuns()
+    this.frame.$.pjax({
+      url: echoURL({ type: "text/html", status: 500, body: "", pjax_url: "javascript:" + runCountScript }),
+      container: "#main",
+      timeout: 0
+    })
+  })
+
+  asyncTest("submit leaves forms posting to another origin to the browser", 2, function() {
+    var frame = this.frame
+    var form = frame.$("<form method='get'>").attr("action", otherOriginURL("/env.html")).appendTo("#main")
+
+    frame.$("#main").on("pjax:send", function() {
+      ok(false, "unexpected pjax request")
+    })
+    frame.$(frame.document).on("submit", "form", function(event) {
+      frame.$.pjax.submit(event, "#main")
+      equal(event.isDefaultPrevented(), false)
+      ok(true)
+      event.preventDefault()
+      start()
+    })
+
+    form.submit()
+  })
 }

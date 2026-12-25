@@ -90,6 +90,25 @@ get '/boom_sans_pjax.html' do
   erb :boom_sans_pjax, :layout => false
 end
 
+# Responds with the requested body, content type, status and X-PJAX-URL.
+# Readable cross-origin so tests can request it through a second hostname.
+get '/echo.html' do
+  redirect params[:redirect] if params[:redirect]
+  headers 'Access-Control-Allow-Origin' => '*',
+    'Access-Control-Expose-Headers' => 'X-PJAX-URL, X-PJAX-Version',
+    'X-Content-Type-Options' => 'nosniff'
+  headers 'X-PJAX-URL' => params[:pjax_url] if params[:pjax_url]
+  content_type params[:type] || 'text/plain'
+  status (params[:status] || 200).to_i
+  params[:body].to_s
+end
+
+options '/echo.html' do
+  headers 'Access-Control-Allow-Origin' => '*',
+    'Access-Control-Allow-Headers' => 'X-PJAX, X-PJAX-Container, X-Requested-With'
+  ''
+end
+
 get '/:page.html' do
   erb :"#{params[:page]}", :layout => !pjax?
 end

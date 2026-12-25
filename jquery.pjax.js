@@ -72,7 +72,7 @@ function handleClick(event, container, options) {
     return
 
   // Ignore cross origin links
-  if ( location.protocol !== link.protocol || location.hostname !== link.hostname )
+  if ( !isSameOrigin(link) )
     return
 
   // Ignore case when a hash is being tacked on the current URL
@@ -123,9 +123,14 @@ function handleSubmit(event, container, options) {
   if (form.tagName.toUpperCase() !== 'FORM')
     throw "$.pjax.submit requires a form element"
 
+  // Let the browser submit forms that post to another origin
+  var action = form.action
+  if ( !isSameOrigin(parseURL(action)) )
+    return
+
   var defaults = {
     type: form.method.toUpperCase(),
-    url: form.action,
+    url: action,
     container: $(form).attr('data-pjax'),
     target: form
   }
@@ -202,6 +207,20 @@ function pjax(options) {
 
   var timeoutTimer
 
+  // Keep the native request so the final response URL can be checked after
+  // any redirects.
+  var nativeXhr, createXhr = options.xhr
+  options.xhr = function() {
+    return nativeXhr = createXhr.apply(this, arguments)
+  }
+
+  function isTrustedResponse() {
+    if (!isSameOrigin(parseURL(options.requestUrl))) return false
+    if (nativeXhr && nativeXhr.responseURL &&
+        !isSameOrigin(parseURL(nativeXhr.responseURL))) return false
+    return true
+  }
+
   options.beforeSend = function(xhr, settings) {
     // No timeout for non-GET requests
     // Its not safe to request the resource again with a fallback method.
@@ -240,15 +259,22 @@ function pjax(options) {
   }
 
   options.error = function(xhr, textStatus, errorThrown) {
-    var container = extractContainer("", xhr, options)
+    var url = isTrustedResponse() ? responseURL(xhr, options) : options.requestUrl
 
     var allowed = fire('pjax:error', [xhr, textStatus, errorThrown, options])
     if (options.type == 'GET' && textStatus !== 'abort' && allowed) {
-      locationReplace(container.url)
+      locationReplace(url)
     }
   }
 
   options.success = function(data, status, xhr) {
+    // Only same origin HTML is inserted into the page. Anything else is
+    // loaded by the browser as a normal navigation.
+    if (!isTrustedResponse() || !isHTMLResponse(xhr)) {
+      locationReplace(options.requestUrl)
+      return
+    }
+
     var previousState = pjax.state;
 
     // If $.pjax.defaults.version is a function, invoke it first.
@@ -670,6 +696,46 @@ function parseHTML(html) {
   return $.parseHTML(html, document, true)
 }
 
+// Internal: Check that a URL is http(s) and has the same scheme, host and
+// port as the current page.
+//
+// url - Location or HTMLAnchorElement
+//
+// Returns Boolean.
+function isSameOrigin(url) {
+  if (url.protocol !== 'http:' && url.protocol !== 'https:') return false
+  return url.protocol === location.protocol &&
+    url.hostname === location.hostname &&
+    portFor(url) === portFor(location)
+}
+
+function portFor(url) {
+  return url.port || (url.protocol === 'https:' ? '443' : '80')
+}
+
+// Internal: Check that a response was served as HTML.
+//
+// Returns Boolean.
+function isHTMLResponse(xhr) {
+  var type = xhr.getResponseHeader('Content-Type') || ''
+  return /^\s*(text\/html|application\/xhtml\+xml)\s*(;|$)/i.test(type)
+}
+
+// Internal: Find the URL a response should be shown at.
+//
+// Prefers the X-PJAX-URL header if it is set to a same origin URL, otherwise
+// falls back to the original requested url.
+//
+// Returns String.
+function responseURL(xhr, options) {
+  var serverUrl = xhr.getResponseHeader('X-PJAX-URL')
+  if (serverUrl) {
+    var url = parseURL(serverUrl)
+    if (isSameOrigin(url)) return stripInternalParams(url)
+  }
+  return options.requestUrl
+}
+
 // Internal: Extracts container and metadata from response.
 //
 // 1. Extracts X-PJAX-URL header if set
@@ -684,10 +750,7 @@ function parseHTML(html) {
 function extractContainer(data, xhr, options) {
   var obj = {}, fullDocument = /<html/i.test(data)
 
-  // Prefer X-PJAX-URL header if it was set, otherwise fallback to
-  // using the original requested url.
-  var serverUrl = xhr.getResponseHeader('X-PJAX-URL')
-  obj.url = serverUrl ? stripInternalParams(parseURL(serverUrl)) : options.requestUrl
+  obj.url = responseURL(xhr, options)
 
   // Attempt to parse response html into elements
   if (fullDocument) {

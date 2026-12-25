@@ -50,6 +50,31 @@ function navigate(frame) {
   return api
 }
 
+// URL of /echo.html, which responds with the given body, type, status and
+// pjax_url (X-PJAX-URL header).
+function echoURL(params) {
+  return "/echo.html?" + $.param(params)
+}
+
+// The test server under a second hostname, which the browser treats as
+// another origin.
+function otherOriginURL(path) {
+  var host = location.hostname === "localhost" ? "127.0.0.1" : "localhost"
+  return location.protocol + "//" + host + ":" + location.port + path
+}
+
+// Script that counts its runs in the test runner window. Wait for any
+// navigation to settle before asserting the count stays at zero.
+var runCountScript = "top.runCount=(top.runCount||0)+1"
+
+function expectNoRuns() {
+  window.runCount = 0
+  setTimeout(function() {
+    equal(window.runCount, 0)
+    start()
+  }, 700)
+}
+
 // A poor man's Promise implementation. Only resolvable promises with no
 // reject/catch support.
 function PoorMansPromise(setup) {
